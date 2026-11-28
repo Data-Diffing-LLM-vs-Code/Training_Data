@@ -16,6 +16,10 @@ changes = []
 
 tokenizer = AutoTokenizer.from_pretrained("google/gemma-4-E2B")
 
+def canonical_xml(element):
+    return etree.tostring(
+        element, method="c14n", with_comments=False, with_tail=False
+    ).decode("utf-8").strip()
 
 def is_valid_xml(xml):
     try:
@@ -24,17 +28,21 @@ def is_valid_xml(xml):
     except etree.XMLSyntaxError:
         return False
 
-
 def remove_element(element):
     print("removing an element")
-    element.getparent().remove(element)
-    changes.append({
-        "line": element.sourceline,
-        "type": "removed",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0],
-        "newValue": ""
-    })
+    element_as_string = canonical_xml(element)
+    line_break_count = element_as_string.count("\n")
+    print(line_break_count)
+    splitted = element_as_string.split("\n")
+    for i in range(line_break_count+1):
+        changes.append({
+            "line": element.sourceline + i,
+            "type": "removed",
+            "oldValue": splitted[i].strip(),
+            "newValue": ""
+        })
 
+    element.getparent().remove(element)
     print(f"removed element {element.getroottree().getpath(element)}")
     return True
 
@@ -46,9 +54,8 @@ def add_similar_element(element):
     i = 0
     for el in element.getparent().findall("./*"):
         if i == 5: break
-        sibling_elements_as_string += etree.tostring(el, encoding='unicode', pretty_print=True).strip() + "\n"
+        sibling_elements_as_string += canonical_xml(el).strip()
         i += 1
-
 
     system_message = """
     You are a precise XML generator.
@@ -118,11 +125,11 @@ def rename_element(element):
     i = 0
     for el in element.getparent().findall("./*"):
         if i == 5: break
-        sibling_elements_as_string += etree.tostring(el, encoding='unicode', pretty_print=True).strip() + "\n"
+        sibling_elements_as_string += canonical_xml(el)
         i += 1
 
-    element_as_string = etree.tostring(element, encoding='unicode', pretty_print=True).strip()
-    
+    element_as_string = canonical_xml(element)
+
     system_message = """
         You are a synonym generator. Take a look at the instruction and expression given
         and respond with an expression that fits the same domain!
@@ -179,17 +186,18 @@ def rename_element(element):
     entry_opening_tag = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     # if elements feature at least one child element, the opening and closing tag are on different lines.
     # Since renaming the opening tag causes the closing tag to also be renamed, both of these lines need to be mentioned in the changes report.
     # This if checks if a second entry in the changes report is need and if so, adds one
     element_has_children = False
-    if element.find(".//*") is not None:
+    entry_closing_tag = {}
+    if canonical_xml(element).count("\n") > 0:
         element_has_children = True
         entry_closing_tag = {
-            "line": element.sourceline + etree.tostring(element, encoding="unicode").count("\n") - 1,
+            "line": element.sourceline + canonical_xml(element).count("\n"),
             "type": "modified",
             "oldValue": f"</{element.tag}>"
         }
@@ -201,7 +209,7 @@ def rename_element(element):
         print(f"{RED}Failed renaming an element!{RESET}")
         print(f"{RED}Error: {e}{RESET}")
         return False
-    entry_opening_tag["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+    entry_opening_tag["newValue"] = canonical_xml(element).split("\n")[0]
     changes.append(entry_opening_tag)
 
     if element_has_children:
@@ -219,18 +227,18 @@ def remove_attribute(element):
     entry = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     element.attrib.pop(selected_attribute)
-    entry["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+    entry["newValue"] = canonical_xml(element).split("\n")[0]
     changes.append(entry)
     print(f"removed attribute {selected_attribute} from {element.getroottree().getpath(element)}")
     return True
 
 
 def add_attribute(element):
-    element_as_string = etree.tostring(element, encoding='unicode', pretty_print=True).strip()
+    element_as_string = canonical_xml(element)
 
     system_message = """
                     You are a precise XML generator.
@@ -283,12 +291,12 @@ def add_attribute(element):
     entry = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     try:
         element.set(new_attribute.split("=")[0], new_attribute.split("=")[1].replace("\"", ""))
-        entry["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        entry["newValue"] = canonical_xml(element).split("\n")[0]
         changes.append(entry)
         print(f"added attribute {new_attribute} to element {element.getroottree().getpath(element)}")
         return True
@@ -302,7 +310,7 @@ def rename_attribute(element):
     print("renaming an attribute")
     selected_attribute = random.choice(list(element.attrib.keys()))
 
-    element_as_string = etree.tostring(element, encoding='unicode', pretty_print=True).strip()
+    element_as_string = canonical_xml(element)
 
     system_message = """
                     You are a precise XML generator.
@@ -356,7 +364,7 @@ def rename_attribute(element):
     entry = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     try:
@@ -368,7 +376,7 @@ def rename_attribute(element):
 
     print(
         f"renamed attribute {selected_attribute} to {new_attribute_identifier} for element {element.getroottree().getpath(element)}")
-    entry["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+    entry["newValue"] = canonical_xml(element).split("\n")[0]
     changes.append(entry)
     return True
 
@@ -383,7 +391,7 @@ def change_element_text(element):
                     """
     user_message = f"""
                     Element: 
-                    {etree.tostring(element, encoding='unicode', pretty_print=True).strip()}
+                    {canonical_xml(element)}
 
                     Current text:
                     {old_text.strip()}
@@ -424,7 +432,7 @@ def change_element_text(element):
     entry = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     try:
@@ -434,7 +442,7 @@ def change_element_text(element):
         print(f"{RED}Error: {e}{RESET}")
         return False
 
-    entry["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+    entry["newValue"] = canonical_xml(element).split("\n")[0]
     changes.append(entry)
 
     print(f"Changed text from {old_text} to {new_text} for element {element.getroottree().getpath(element)}")
@@ -451,7 +459,7 @@ def change_attribute_value(element):
                         Return only the new value, with no attribute name, quotes, markup or explanation.
                     """
     user_message = f"""
-                    Element: {etree.tostring(element, encoding='unicode', pretty_print=True).strip()}
+                    Element: {canonical_xml(element)}
                     Attribute: {selected_attribute}
                     Current value: {old_value}
 
@@ -461,7 +469,6 @@ def change_attribute_value(element):
     if len(tokenizer.encode(system_message)) + len(tokenizer.encode(user_message)) > 10000:
         print(f"{RED}The input exceed the maximum token limit. Skipping this element.{RESET}")
         return False
-
 
     response = ollama.chat(
         model="gemma4:e2b",
@@ -492,7 +499,7 @@ def change_attribute_value(element):
     entry = {
         "line": element.sourceline,
         "type": "modified",
-        "oldValue": etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+        "oldValue": canonical_xml(element).split("\n")[0]
     }
 
     try:
@@ -502,7 +509,7 @@ def change_attribute_value(element):
         print(f"Error: {e}")
         return False
 
-    entry["newValue"] = etree.tostring(element, encoding='unicode').strip().split("\n")[0]
+    entry["newValue"] = canonical_xml(element).split("\n")[0]
     changes.append(entry)
 
     print(
@@ -522,7 +529,7 @@ def main():
         tree = etree.parse(file)
         root = tree.getroot()
 
-        if not is_valid_xml(etree.tostring(root, encoding='unicode', pretty_print=True)):
+        if not is_valid_xml(canonical_xml(root)):
             print(f"{RED}The input XML is not valid!{RESET}")
             continue
 
@@ -547,9 +554,9 @@ def main():
         }
         i = 0
 
-        while i + 20 < len(elements):
+        while i + 15 < len(elements):
 
-            i = i + random.randint(5, 20)
+            i = i + random.randint(5, 15)
             selected_element = elements[i]
             eligible_operations = list()
 
@@ -602,7 +609,7 @@ def main():
 
         file_b = Path(f"samples/training_data/completed_samples/{file.stem}_b.xml")
         with open(file_b, "wb") as f:
-            tree = etree.fromstring(etree.tostring(tree), etree.XMLParser(remove_blank_text=True)).getroottree()
+            tree = etree.fromstring(canonical_xml(tree), etree.XMLParser(remove_blank_text=True)).getroottree()
             root = tree.getroot()
             etree.indent(root, space="    ")
             tree.write_c14n(f, with_comments=False, exclusive=False)
