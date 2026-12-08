@@ -357,7 +357,7 @@ def rename_attribute(element):
 
     new_attribute_identifier = response["message"]["content"].strip()
 
-    if len(new_attribute_identifier) == 0 or "xmlns" in new_attribute_identifier or "{" in new_attribute_identifier:
+    if len(new_attribute_identifier) == 0 or "xmlns" in new_attribute_identifier or "{" in new_attribute_identifier or new_attribute_identifier == selected_attribute.strip():
         print(f"{RED}Failed generating a new attribute identifier!{RESET}")
         return False
 
@@ -492,7 +492,7 @@ def change_attribute_value(element):
         print(f"{BLUE}Model thinking: {response["message"]["thinking"]}{RESET}")
 
     new_value = response["message"]["content"].strip()
-    if new_value is None or new_value == old_value:
+    if new_value is None or new_value == old_value.strip():
         print(f"{RED}Failed generating a replacement value!{RESET}")
         return False
 
@@ -554,9 +554,9 @@ def main():
         }
         i = 0
 
-        while i + 15 < len(elements):
+        while i + 20 < len(elements):
 
-            i = i + random.randint(5, 15)
+            i = i + random.randint(2, 20)
             selected_element = elements[i]
             eligible_operations = list()
 
@@ -607,7 +607,9 @@ def main():
             result = "successful" if is_successful else "failed"
             statistics[f"{selected_operation}_{result}"] += 1
 
-        file_b = Path(f"samples/training_data/completed_samples/{file.stem}_b.xml")
+        converted_folder = Path(f"samples/training_data/completed_samples/{file.stem}")
+        converted_folder.mkdir(parents=True, exist_ok=True)
+        file_b = converted_folder / Path(file.stem + "_b.xml")
         with open(file_b, "wb") as f:
             tree = etree.fromstring(canonical_xml(tree), etree.XMLParser(remove_blank_text=True)).getroottree()
             root = tree.getroot()
@@ -615,13 +617,13 @@ def main():
             tree.write_c14n(f, with_comments=False, exclusive=False)
             print(f"{GREEN}Successfully saved modified xml{RESET}")
 
-        with open(f"./samples/training_data/statistics/statistics_{file.stem}.json", "w", encoding="utf-8") as f:
+        with open(f"./samples/training_data/completed_samples/{file.stem}/{file.stem}_statistics.json", "w", encoding="utf-8") as f:
             json.dump(statistics, f, indent=2)
 
-        with open(f"./samples/training_data/completed_samples/changes_{file.stem}.json", "w", encoding="utf-8") as f:
+        with open(f"./samples/training_data/completed_samples/{file.stem}/{file.stem}_changes.json", "w", encoding="utf-8") as f:
             json.dump(changes, f, indent=2, ensure_ascii=False)
 
-        file.replace(f"samples/training_data/completed_samples/{file.stem}_a.xml")
+        file.replace(f"samples/training_data/completed_samples/{file.stem}/{file.stem}_a.xml")
         print(f"{GREEN}Successfully moved original file to completed_samples folder{RESET}")
 
 
